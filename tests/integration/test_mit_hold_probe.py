@@ -344,6 +344,36 @@ class SixAxisRehearsalTests(unittest.TestCase):
         self.assertEqual(trial['coulomb_friction']['peak_abs_nm'][1], 0.)
         self.assertAlmostEqual(trace[-1]['coulomb_friction_nm'][0], 0., places=6)
 
+    def test_ruckig_clean_mode_and_mutual_exclusion(self):
+        c = config()
+        c['kp'][3] = 10.
+        c['kd'][3] = .2
+        ref_path = (Path(__file__).resolve().parents[2] /
+                    'experiments/project2/mit/six_axis_ruckig_clean01/ref_full/reference.csv')
+        references = load_reference(ref_path, .005, joint_limits(), trial='ruckig-clean')
+        c['q_hold_rad'] = references[0][0].copy()
+
+        class CleanIO(SixAxisFakeIO):
+            def snapshot(self):
+                s = super().snapshot()
+                if not self.sent:
+                    s['q'] = c['q_hold_rad'][:]
+                return s
+
+        io = CleanIO(c)
+        with self.assertRaises(ValueError):
+            run_trial(io, c, references, io.clock, ruckig_clean=True, six_axis_start_assist=True)
+
+        trace = []
+        trial = run_trial(io, c, references, io.clock, trace=trace,
+                          near_zero_entry=True, ruckig_clean=True,
+                          coulomb_nm=[.255, .51, .65, .061, .09, .064],
+                          viscous_nm_s_rad=[.495, 0., .712, .137, 0., .128],
+                          coulomb_eps_rad_s=.005, angle_velocity_d_axes=(3,))
+        self.assertTrue(trial['success'], trial.get('error'))
+        self.assertEqual(trial['coulomb_friction']['viscous_nm_s_rad'], [.495, 0., .712, .137, 0., .128])
+        self.assertAlmostEqual(trace[-1]['coulomb_friction_nm'][0], 0., places=6)
+
 
 class Clock:
     def __init__(self):

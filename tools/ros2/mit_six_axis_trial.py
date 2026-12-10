@@ -39,6 +39,7 @@ TRIALS = {
     'six-axis-near-zero': (48., SIX_AXIS_GOAL),
     'j5-zero-start': (12., [0., 0., 0., 0., .02, 0.]),
     'j4-ruckig': (None, None),
+    'ruckig-clean': (None, None),
 }
 
 class J5ZeroStartAssist:
@@ -142,7 +143,7 @@ class SixAxisStartAssist:
         soft_limit = self.speed_limits[j]
         angle_warning = abs(angle_speed) > soft_limit
         over_speed = angle_warning or abs(motor_speed) > soft_limit
-        if max(abs(motor_speed), abs(angle_speed)) > max(self.hard_speed_rad_s, soft_limit):
+        if max(abs(motor_speed), abs(angle_speed)) > self.hard_speed_rad_s:
             raise RuntimeError(f'J{j+1} startup speed hard stop')
         if angle_warning and angle_speed*self.direction[j] < 0:
             raise RuntimeError(f'J{j+1} startup angle speed opposed the target direction')
@@ -200,7 +201,7 @@ class SixAxisStartAssist:
                          for j, (speed, angle) in enumerate(zip(motor_speed, angle_speed or [0.]*6))]
                         if waiting or any(self.pending_events) else [False]*6)
         paused = waiting or any(speed_paused)
-        if waiting and any(d < -.0025 for d in distance):
+        if waiting and any(d < -self.motion_rad for d in distance):
             raise RuntimeError('Six-axis startup feedback moved against the target direction')
         if paused and now-self.started_at >= self.time_limit_s:
             joints = ', '.join(f'J{j}' for j, moved in enumerate(self.moved, 1) if not moved)
@@ -250,10 +251,10 @@ class PositionLedStart:
     """用起步位置误差产生 J1–J3 的额外纠偏，已起动后平滑撤回。"""
 
     position_rate_rad_s = .007
-    stiffness_nm_rad = (300., 500., 500.)
+    stiffness_nm_rad = (150., 500., 500.)
     damping_nm_s_rad = .8
-    torque_cap_nm = (.65, 1.30, 1.80)
-    preload_nm = (.35, .50, .50)
+    torque_cap_nm = (.40, 1.30, 1.30)
+    preload_nm = (0., .50, .50)
     preload_rise_nm_s = 2.
     rise_nm_s = (.60, .95, .60)
     fall_nm_s = (.90, 2., 4.)
@@ -295,7 +296,7 @@ class PositionLedStart:
                 }
             step = max(-self.fall_nm_s[j]*period, min(rise_rate*period, demand-self.torque[j]))
             release_cap = cap
-            if releasing[j] and j in (0, 1, 2):
+            if releasing[j] and j in (1, 2):
                 travel_budget = .01*abs(offset)
                 remaining = max(0., travel_budget-sign*(measured[j]-self.start[j]))
                 release_cap *= min(1., remaining/travel_budget)
@@ -319,7 +320,7 @@ def j6_startup_brake(direction, start, target, measured, target_speed, motor_spe
 class TrackingAssist:
     """主轨迹落后且停滞时补力，并按六轴最大落后量调整参考进度。"""
 
-    torque_caps_nm = (.55, 1.10, 1.40, .12, .14, .11)
+    torque_caps_nm = (.40, .60, .75, .12, .14, .11)
     stall_s = .050
     progress_rad = .0002
     slow_lag_rad = .0015
@@ -453,8 +454,22 @@ def load_reference(path, period, limits, *, j2_entry_bias_nm=0., trial='six-axis
             previous = q[3]
         if abs(references[0][2][3]) > 1e-10 or abs(references[-1][2][3]) > 1e-10:
             raise ValueError('J4 reference must start and end at rest')
+    elif trial == 'ruckig-clean':
+        if not 2 <= len(references) <= 4001:
+            raise ValueError('Expected a 5 ms Ruckig reference (up to 20 s)')
+        for j in range(6):
+            delta_j = references[-1][0][j] - start[j]
+            if abs(references[0][2][j]) > 1e-9 or abs(references[-1][2][j]) > 1e-9:
+                raise ValueError(f'J{j+1} Ruckig reference must start and end at rest')
+            if abs(delta_j) > 1e-9:
+                direction_j = 1. if delta_j > 0. else -1.
+                prev_j = start[j]
+                for q, _, dq, _ in references:
+                    if direction_j*(q[j]-prev_j) < -1e-10 or not -1e-10 <= direction_j*dq[j] <= .100000001:
+                        raise ValueError(f'J{j+1} Ruckig reference reverses or exceeds 0.10 rad/s')
+                    prev_j = q[j]
     elif trial == 'six-axis-near-zero':
-        if not any(max(abs(actual-planned) for actual, planned in zip(start, pose)) <= .015
+        if not any(max(abs(actual-planned) for actual, planned in zip(start, pose)) <= .003
                    for pose in (NEAR_ZERO_START, NEAR_ZERO_J1_ZERO_START, *NEAR_ZERO_POST_ASSIST_STARTS)):
             raise ValueError('Reference start differs from the reviewed near-zero pose')
     elif start != [0.]*6:
@@ -467,15 +482,19 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
               sync_assist_step=False, governed_start=False, governed_assist_followup=False,
               position_led_start=False, j4_ruckig=False, j4_coulomb_nm=0., j4_coulomb_eps_rad_s=.01,
               j4_angle_velocity_d=False, j4_kinetic_nm=None,
-              coulomb_nm=None, kinetic_nm=None, coulomb_eps_rad_s=.01,
-              angle_velocity_d_axes=()):
+              coulomb_nm=None, kinetic_nm=None, viscous_nm_s_rad=None, coulomb_eps_rad_s=.01,
+              angle_velocity_d_axes=(), ruckig_clean=False):
     """一次六轴发送，从经核对的起点接管到同目标 MoveJ，任一故障后不重试。"""
+    if ruckig_clean and (j5_zero_start_assist or six_axis_start_assist or sync_start
+                         or governed_start or position_led_start or j4_ruckig):
+        raise ValueError('ruckig-clean mode cannot be combined with legacy assist state machines')
     if (j4_coulomb_nm or j4_angle_velocity_d) and not j4_ruckig:
         raise ValueError('J4 friction/velocity options require the J4 Ruckig trial')
     if not 0. <= j4_coulomb_nm <= .25 or not j4_coulomb_eps_rad_s > 0.:
         raise ValueError('J4 Coulomb feedforward must be within [0, 0.25] N m with positive smoothing')
     coulomb = [0.]*6 if coulomb_nm is None else vector(coulomb_nm, 'coulomb_nm')
     kinetic = coulomb.copy() if kinetic_nm is None else vector(kinetic_nm, 'kinetic_nm')
+    viscous = [0.]*6 if viscous_nm_s_rad is None else vector(viscous_nm_s_rad, 'viscous_nm_s_rad')
     if j4_ruckig:
         if j4_coulomb_nm:
             coulomb[3] = j4_coulomb_nm
@@ -487,6 +506,8 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
         max_coulomb = 1. if j < 3 else .5
         if not 0. <= coulomb[j] <= max_coulomb or not 0. <= kinetic[j] <= coulomb[j]:
             raise ValueError(f'J{j+1} friction bounds invalid: coulomb={coulomb[j]}, kinetic={kinetic[j]}')
+        if not 0. <= viscous[j] <= 1.5:
+            raise ValueError(f'J{j+1} viscous friction bound invalid: {viscous[j]}')
     d_axes = set(angle_velocity_d_axes)
     if j4_ruckig and j4_angle_velocity_d:
         d_axes.add(3)
@@ -601,7 +622,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                 extra_limits = (0., 0., 0., *extra_limits[3:])
             six_assist = SixAxisStartAssist(sample['q'], goal, config['max_speed_rad_s'], extra_limits,
                                            defer_pulse_timeout=governed_start,
-                                           time_limit_s=4. if position_led_start else
+                                           time_limit_s=3. if position_led_start else
                                            2. if governed_assist_followup else None,
                                            early_release=position_led_start)
         if governed_start:
@@ -627,8 +648,8 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
             sync_index = round(sync.main_time_s/period)
             result['startup_sync'] = dict(target_rad=sync.position, join_velocity_rad_s=sync.join_velocity,
                                           reference_index=sync_index, admitted=False)
-        device_kp = zeros if j4_ruckig else [0., 0., 0., 0., config['kp'][4], 0.]
-        device_kd = zeros if j4_ruckig else [0., 0., 0., 0., config['kd'][4], 0.]
+        device_kp = zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kp'][4], 0.]
+        device_kd = zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kd'][4], 0.]
         io.start_publisher(dict(config, q_hold_rad=first_position, kp=device_kp, kd=device_kd))
         io.check_graph()
         if io.stop_requested():
@@ -641,11 +662,10 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
         entry_timeout_count = round(NEAR_ZERO_ENTRY_TIMEOUT_S/period)
         entry_budget = entry_timeout_count-prehold_count if near_zero_entry else 0
         entry_pending = near_zero_entry
-        entry_pulse_axes = range(6) if position_led_start or j4_ruckig else (5,)
+        entry_pulse_axes = range(6) if position_led_start or j4_ruckig or ruckig_clean else (5,)
         entry_pulses = [None]*6
         entry_quiet_since = [None]*6
-        assist_speed_limits = ([max(six_assist.hard_speed_rad_s, cap)
-                                for cap in config['max_speed_rad_s']] if six_assist else None)
+        assist_speed_limits = [six_assist.hard_speed_rad_s]*6 if six_assist else None
         final_count = round(2./period)
         settled_since = None
         entry_settled_since = None
@@ -797,7 +817,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
             if reference_index == 1 and six_pause_count == 0 and (not entry_ready or not speeds_low):
                 raise RuntimeError('MIT did not settle at the starting pose before motion')
             torque = checked['estimated_total_nm'].copy()
-            if not j4_ruckig:
+            if not (j4_ruckig or ruckig_clean):
                 torque[4] = ff[4]
             if control_position is not None:
                 # J5 的驱动器速度参考继续为零；前馈承载速度参考的 D 项。
@@ -839,7 +859,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                     reference_shift += max(advance-1, 0)
                     tracking = (all(six_assist.moved) and not any(six_assist.pending_events)
                                 and not any(startup_torque) and .999 <= progress_rate <= 1.
-                                and max(abs(x-y) for x,y in zip(q, checked['q'])) <= .012)
+                                and max(abs(x-y) for x,y in zip(q, checked['q'])) <= .003)
                     normal_since = (stamp if normal_since is None else normal_since) if tracking else None
                     if normal_since is not None and stamp-normal_since >= .020:
                         control.update(admitted=True, admitted_elapsed_s=now-first_tick,
@@ -902,18 +922,18 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                     raise RuntimeError('J5 start assist exceeds total torque bound')
             friction_nm = [0.]*6
             for j in range(6):
-                if (coulomb[j] <= 0. and j not in d_axes) or startup_torque[j] != 0.:
+                if (coulomb[j] <= 0. and viscous[j] <= 0. and j not in d_axes) or startup_torque[j] != 0.:
                     terminal_nudge_nm[j] = 0.
                     continue
                 if j in d_axes:
                     # 电机速度存在脉冲时改用 20 ms 角度差分替换 D 项。
                     torque[j] += config['kd'][j]*(checked['motor_velocity_rad_s'][j]
                                                   -checked['estimated_velocity_rad_s'][j])
-                if coulomb[j] > 0. and tracking_torque[j] == 0.:
+                if (coulomb[j] > 0. or viscous[j] > 0.) and tracking_torque[j] == 0.:
                     friction_moved[j] = friction_moved[j] or abs(checked['q'][j]-references[0][0][j]) >= .0005
                     amp = kinetic[j] if friction_moved[j] else coulomb[j]
                     dq_ref_j = references[reference_index][2][j]
-                    f_j = amp*math.tanh(dq_ref_j/coulomb_eps_rad_s)
+                    f_j = amp*math.tanh(dq_ref_j/coulomb_eps_rad_s) + viscous[j]*dq_ref_j
                     if reference_index == len(references)-1:
                         err_j = q[j]-checked['q'][j]
                         if (abs(err_j) > .002 and abs(checked['estimated_velocity_rad_s'][j]) <= .02
@@ -970,8 +990,9 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
     except Exception as exc:
         result['error'] = f'{type(exc).__name__}: {exc}'
     finally:
-        if any(coulomb) or d_axes:
+        if any(coulomb) or any(viscous) or d_axes:
             result['coulomb_friction'] = dict(coulomb_nm=coulomb, kinetic_nm=kinetic,
+                                              viscous_nm_s_rad=viscous,
                                               eps_rad_s=coulomb_eps_rad_s,
                                               angle_velocity_d_joints=[j+1 for j in sorted(d_axes)],
                                               peak_abs_nm=friction_peak_nm)
@@ -1068,6 +1089,8 @@ def main():
                         help='六轴分轴库仑起动摩擦前馈幅值（N m），0–0.5')
     parser.add_argument('--kinetic-nm', nargs=6, type=float, default=None,
                         help='六轴分轴动摩擦前馈幅值（N m），默认等于 --coulomb-nm')
+    parser.add_argument('--viscous-nm-s-rad', nargs=6, type=float, default=None,
+                        help='六轴分轴粘性摩擦前馈系数（N m s/rad），0–1.5')
     parser.add_argument('--coulomb-eps-rad-s', type=float, default=.01,
                         help='六轴摩擦前馈 tanh 平滑速度')
     parser.add_argument('--angle-velocity-d-joints', nargs='*', type=int, choices=range(1, 7), default=(),
@@ -1086,8 +1109,8 @@ def main():
         parser.error('This trial requires a 5 ms sample period')
     if duration is not None and len(references) != round(duration/.005)+1:
         parser.error(f'This trial requires the reviewed {duration:g} s, 5 ms reference')
-    if args.trial == 'j4-ruckig' and (args.j2_entry_bias_nm or references[0][0] != config['q_hold_rad']):
-        parser.error('J4 trial requires matching configuration start and no J2 bias')
+    if args.trial in ('j4-ruckig', 'ruckig-clean') and (args.j2_entry_bias_nm or references[0][0] != config['q_hold_rad']):
+        parser.error('Ruckig trial requires matching configuration start and no J2 bias')
     if args.trial == 'j5-zero-start' and args.j2_entry_bias_nm != .30:
         parser.error('The J5 zero-position comparison uses the reviewed +0.30 N m J2 startup bias')
     if args.j5_zero_start_assist and args.trial != 'j5-zero-start':
@@ -1118,14 +1141,16 @@ def main():
         gc.disable()
         result = run_trial(io, config, references, time, trace=trace,
                            j5_zero_start_assist=args.j5_zero_start_assist,
-                           near_zero_entry=args.trial in ('six-axis-near-zero', 'j4-ruckig'),
+                           near_zero_entry=args.trial in ('six-axis-near-zero', 'j4-ruckig', 'ruckig-clean'),
                            six_axis_start_assist=args.six_axis_start_assist, sync_start=args.sync_start,
                            sync_assist_step=args.sync_assist_step, governed_start=args.governed_start,
                            governed_assist_followup=args.governed_assist_followup,
                            position_led_start=args.position_led_start, j4_ruckig=args.trial == 'j4-ruckig',
+                           ruckig_clean=args.trial == 'ruckig-clean',
                            j4_coulomb_nm=args.j4_coulomb_nm, j4_coulomb_eps_rad_s=args.j4_coulomb_eps_rad_s,
                            j4_angle_velocity_d=args.j4_angle_velocity_d, j4_kinetic_nm=args.j4_kinetic_nm,
                            coulomb_nm=args.coulomb_nm, kinetic_nm=args.kinetic_nm,
+                           viscous_nm_s_rad=args.viscous_nm_s_rad,
                            coulomb_eps_rad_s=args.coulomb_eps_rad_s,
                            angle_velocity_d_axes=[j-1 for j in args.angle_velocity_d_joints])
     finally:

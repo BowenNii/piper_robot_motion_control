@@ -24,7 +24,7 @@ def prepare(reference, config, measured, output, blend_s=16., *, direct=False):
     limits = joint_limits()
     nominal = load_reference(reference, config['period_s'], limits, trial='six-axis-near-zero')
     offset = measured - nominal[0][0]
-    if np.max(np.abs(offset)) > .015:
+    if np.max(np.abs(offset)) > .005:
         raise ValueError('Measured pose is outside the near-zero reference neighborhood')
 
     q_keys, v_keys, a_keys, torque_keys = (channels(*pair) for pair in (
