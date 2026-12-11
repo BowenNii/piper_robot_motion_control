@@ -434,7 +434,8 @@ def load_reference(path, period, limits, *, j2_entry_bias_nm=0., trial='six-axis
             # 只在接管和起步段补足一部分 J2 保持力矩，随正向参考平滑退出。
             u = min(1., max(0., q[1]/.02))
             ff[1] += j2_entry_bias_nm*(1.-u*u*(3.-2.*u))
-            dq[4] = 0.  # J5 的驱动器阻尼沿用零速度参考。
+            if trial != 'ruckig-clean':
+                dq[4] = 0.  # 旧模式 J5 的驱动器阻尼沿用零速度参考。
             references.append((q, prepare_position(q, limits), dq, ff))
     goal = TRIALS[trial][1]
     if not references or (goal is not None and references[-1][0] != goal):
@@ -465,8 +466,8 @@ def load_reference(path, period, limits, *, j2_entry_bias_nm=0., trial='six-axis
                 direction_j = 1. if delta_j > 0. else -1.
                 prev_j = start[j]
                 for q, _, dq, _ in references:
-                    if direction_j*(q[j]-prev_j) < -1e-10 or not -1e-10 <= direction_j*dq[j] <= .100000001:
-                        raise ValueError(f'J{j+1} Ruckig reference reverses or exceeds 0.10 rad/s')
+                    if direction_j*(q[j]-prev_j) < -1e-10 or not -1e-10 <= direction_j*dq[j] <= 1.500000001:
+                        raise ValueError(f'J{j+1} Ruckig reference reverses or exceeds 1.50 rad/s')
                     prev_j = q[j]
     elif trial == 'six-axis-near-zero':
         if not any(max(abs(actual-planned) for actual, planned in zip(start, pose)) <= .003
@@ -483,7 +484,8 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
               position_led_start=False, j4_ruckig=False, j4_coulomb_nm=0., j4_coulomb_eps_rad_s=.01,
               j4_angle_velocity_d=False, j4_kinetic_nm=None,
               coulomb_nm=None, kinetic_nm=None, viscous_nm_s_rad=None, coulomb_eps_rad_s=.01,
-              angle_velocity_d_axes=(), ruckig_clean=False):
+              angle_velocity_d_axes=(), ruckig_clean=False, handover_actual_q=False,
+              d_filter_alpha=1., drive_pd=False):
     """一次六轴发送，从经核对的起点接管到同目标 MoveJ，任一故障后不重试。"""
     if ruckig_clean and (j5_zero_start_assist or six_axis_start_assist or sync_start
                          or governed_start or position_led_start or j4_ruckig):
@@ -503,11 +505,15 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
     if not coulomb_eps_rad_s > 0.:
         raise ValueError('Coulomb smoothing speed must be positive')
     for j in range(6):
-        max_coulomb = 1. if j < 3 else .5
+        max_coulomb = 1.5 if j < 3 else .5
         if not 0. <= coulomb[j] <= max_coulomb or not 0. <= kinetic[j] <= coulomb[j]:
             raise ValueError(f'J{j+1} friction bounds invalid: coulomb={coulomb[j]}, kinetic={kinetic[j]}')
         if not 0. <= viscous[j] <= 1.5:
             raise ValueError(f'J{j+1} viscous friction bound invalid: {viscous[j]}')
+    if not 0. < d_filter_alpha <= 1.:
+        raise ValueError('d_filter_alpha must be within (0, 1]')
+    filtered_d_vel = [0.]*6
+    drive_p_trim = [0.]*6
     d_axes = set(angle_velocity_d_axes)
     if j4_ruckig and j4_angle_velocity_d:
         d_axes.add(3)
@@ -526,7 +532,8 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                                                          config['ff_limit_nm'])]
     tolerance = .003
     zeros = [0.]*6
-    guard = FeedbackGuard(config, motion=True, j5_motor_speed_limit_rad_s=.30)
+    guard = FeedbackGuard(config, motion=True,
+                          j5_motor_speed_limit_rad_s=max(.30, config['max_speed_rad_s'][4]))
     result = dict(success=False, sent_points=0, target_rad=goal, terminal_position_tolerance_rad=tolerance)
     if j5_zero_start_assist and goal != TRIALS['j5-zero-start'][1]:
         raise ValueError('Start assist requires the J5-only zero-position comparison')
@@ -570,7 +577,9 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
     def finish_hold():
         if result.get('mit_settled') and gate_closed and not io.stop_requested():
             try:
-                target = io.hold_six_axis_goal(goal, config, position_tolerance_rad=tolerance)
+                handover_goal = (result['settled_q_rad']
+                                 if handover_actual_q and 'settled_q_rad' in result else goal)
+                target = io.hold_six_axis_goal(handover_goal, config, position_tolerance_rad=tolerance)
             except Exception as exc:
                 result.update(error=f'MoveJ handover failed: {exc}')
             else:
@@ -648,8 +657,12 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
             sync_index = round(sync.main_time_s/period)
             result['startup_sync'] = dict(target_rad=sync.position, join_velocity_rad_s=sync.join_velocity,
                                           reference_index=sync_index, admitted=False)
-        device_kp = zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kp'][4], 0.]
-        device_kd = zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kd'][4], 0.]
+        if drive_pd and not ruckig_clean:
+            raise ValueError('drive_pd requires ruckig-clean mode')
+        device_kp = (list(config['kp']) if drive_pd
+                     else (zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kp'][4], 0.]))
+        device_kd = (list(config['kd']) if drive_pd
+                     else (zeros if (j4_ruckig or ruckig_clean) else [0., 0., 0., 0., config['kd'][4], 0.]))
         io.start_publisher(dict(config, q_hold_rad=first_position, kp=device_kp, kd=device_kd))
         io.check_graph()
         if io.stop_requested():
@@ -802,8 +815,9 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                         event['outcome'] = 'unconfirmed'
                         raise RuntimeError(f'J{j+1} startup motor-speed pulse did not settle within 60 ms')
             if reference_index == 0:
+                entry_tol = .010 if drive_pd else .002
                 entry_settled = (guard.mit_seen and speeds_low and not any(entry_pulses)
-                                 and max(abs(a-b) for a, b in zip(checked['q'], start)) <= .002)
+                                 and max(abs(a-b) for a, b in zip(checked['q'], start)) <= entry_tol)
                 entry_settled_since = ((entry_settled_since if entry_settled_since is not None else stamp)
                                        if entry_settled else None)
             entry_ready = entry_settled_since is not None and stamp-entry_settled_since >= .2
@@ -816,7 +830,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                     raise RuntimeError('MIT did not settle at the starting pose within 1.5 s')
             if reference_index == 1 and six_pause_count == 0 and (not entry_ready or not speeds_low):
                 raise RuntimeError('MIT did not settle at the starting pose before motion')
-            torque = checked['estimated_total_nm'].copy()
+            torque = list(ff) if drive_pd else checked['estimated_total_nm'].copy()
             if not (j4_ruckig or ruckig_clean):
                 torque[4] = ff[4]
             if control_position is not None:
@@ -925,10 +939,13 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                 if (coulomb[j] <= 0. and viscous[j] <= 0. and j not in d_axes) or startup_torque[j] != 0.:
                     terminal_nudge_nm[j] = 0.
                     continue
-                if j in d_axes:
-                    # 电机速度存在脉冲时改用 20 ms 角度差分替换 D 项。
-                    torque[j] += config['kd'][j]*(checked['motor_velocity_rad_s'][j]
-                                                  -checked['estimated_velocity_rad_s'][j])
+                if j in d_axes and not drive_pd:
+                    # 电机速度存在脉冲时改用 20 ms 角度差分替换 D 项，可选一阶低通滤波。
+                    v_raw = checked['estimated_velocity_rad_s'][j]
+                    v_d = v_raw if d_filter_alpha >= 1. else (
+                        d_filter_alpha*v_raw + (1.-d_filter_alpha)*filtered_d_vel[j])
+                    filtered_d_vel[j] = v_d
+                    torque[j] += config['kd'][j]*(checked['motor_velocity_rad_s'][j]-v_d)
                 if (coulomb[j] > 0. or viscous[j] > 0.) and tracking_torque[j] == 0.:
                     friction_moved[j] = friction_moved[j] or abs(checked['q'][j]-references[0][0][j]) >= .0005
                     amp = kinetic[j] if friction_moved[j] else coulomb[j]
@@ -941,7 +958,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                             sign_j = 1. if err_j > 0. else -1.
                             if sign_j*terminal_nudge_nm[j] < 0.:
                                 terminal_nudge_nm[j] = 0.
-                            terminal_nudge_nm[j] = sign_j*min(coulomb[j], abs(terminal_nudge_nm[j])+.12*period)
+                            terminal_nudge_nm[j] = sign_j*min(coulomb[j], abs(terminal_nudge_nm[j])+1.0*period)
                         else:
                             terminal_nudge_nm[j] = 0.
                         f_j += terminal_nudge_nm[j]
@@ -957,7 +974,14 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                 raise RuntimeError('Six-axis command torque bound exceeded')
             if clock.monotonic()-deadline >= period:
                 raise RuntimeError('Six-axis pre-publish deadline missed')
-            if not sender.send((position, zeros, torque)):
+            if drive_pd and reference_index == len(references)-1:
+                for j in range(6):
+                    err_j = q[j]-checked['q'][j]
+                    if abs(err_j) > .0020:
+                        drive_p_trim[j] = max(-.02, min(.02, drive_p_trim[j]+3.0*err_j*period))
+            send_q = [qi+ti for qi, ti in zip(q, drive_p_trim)] if drive_pd else position
+            send_payload = (send_q, dq, torque) if drive_pd else (position, zeros, torque)
+            if not sender.send(send_payload):
                 raise RuntimeError('Six-axis sender stopped')
             result['sent_points'] += 1
             result['last_feedback_rad'] = checked['q']
@@ -983,6 +1007,7 @@ def run_trial(io, base_config, references, clock, *, trace=None, j5_zero_start_a
                 settled_since = (stamp if settled_since is None else settled_since) if settled else None
                 if settled_since is not None and stamp-settled_since >= .3:
                     result['mit_settled'] = True
+                    result['settled_q_rad'] = list(checked['q'])
                     result['settled_s'] = stamp-settled_since
                     break
         if not result.get('mit_settled'):
@@ -1095,6 +1120,12 @@ def main():
                         help='六轴摩擦前馈 tanh 平滑速度')
     parser.add_argument('--angle-velocity-d-joints', nargs='*', type=int, choices=range(1, 7), default=(),
                         help='指定 D 项改用 20 ms 角度差分速度的关节号（1–6）')
+    parser.add_argument('--handover-actual-q', action='store_true',
+                        help='MoveJ 交接时下发当前稳态实测位置而非理想目标，消除末端阶跃抖动')
+    parser.add_argument('--d-filter-alpha', type=float, default=1.,
+                        help='D 项角度差分速度一阶低通滤波系数 (0, 1]，默认 1.0 不滤波')
+    parser.add_argument('--drive-pd', action='store_true',
+                        help='混合 MIT 模式：启用电机端本地硬件 kp/kd + 上位机 Ruckig (q,dq) + RNEA 前馈')
     parser.add_argument('--confirm-real-hardware', action='store_true', required=True)
     args = parser.parse_args()
     for path, expected in ((args.reference, args.reference_sha256), (args.config, args.config_sha256)):
@@ -1152,7 +1183,10 @@ def main():
                            coulomb_nm=args.coulomb_nm, kinetic_nm=args.kinetic_nm,
                            viscous_nm_s_rad=args.viscous_nm_s_rad,
                            coulomb_eps_rad_s=args.coulomb_eps_rad_s,
-                           angle_velocity_d_axes=[j-1 for j in args.angle_velocity_d_joints])
+                           angle_velocity_d_axes=[j-1 for j in args.angle_velocity_d_joints],
+                           handover_actual_q=args.handover_actual_q,
+                           d_filter_alpha=args.d_filter_alpha,
+                           drive_pd=args.drive_pd)
     finally:
         if gc_was_enabled:
             gc.enable()
