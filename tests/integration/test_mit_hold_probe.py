@@ -527,11 +527,12 @@ class HoldTests(unittest.TestCase):
         self.assertIsNone(io._invalid)
 
     def test_numeric_candidate_full_mock_run_and_abort(self):
-        path = (Path(__file__).resolve().parents[2] /
-                'experiments/project2/mit/preflight/hold_candidate_20261128.json')
+        path = Path(__file__).resolve().parents[2] / 'config/project2_hybrid_mit.json'
         c = json.loads(path.read_text())
         # 仅在内存假驱动测试中模拟两项声明，不修改磁盘配置或确认真实现场。
-        c.update(limits_reviewed=True, site_protection_confirmed=True)
+        c.update(limits_reviewed=True, site_protection_confirmed=True,
+                 max_speed_rad_s=[.3]*6, max_deviation_rad=[.015]*6,
+                 sdk_effort_abort_nm=[1., 4., 6., .5, 1.5, .5])
         for fault in (None, 'large_deviation', 'speed', 'effort', 'no_mode'):
             with self.subTest(fault=fault):
                 io, result = self.run_case(fault, deepcopy(c))
