@@ -27,8 +27,16 @@ CMakeUserPresets.json
 __pycache__/
 *.py[cod]
 .venv-analysis/
+.venv-pinocchio/
 *.egg-info/
 
 # Temporary
 *.tmp
 *.swp
+
+# Large hardware logs & raw traces (keep summary.json, configs, reports, plots)
+*.mcap
+*.pcap
+*.pcapng
+raw_can.log
+experiments/project2/mit/**/trace.json

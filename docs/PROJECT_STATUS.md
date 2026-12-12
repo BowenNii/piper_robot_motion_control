@@ -1,6 +1,6 @@
 # 实现状态与下一阶段边界
 
-更新日期：2026-10-31。区分目录框架、代码实现、软件测试和真机验证。
+更新日期：2026-12-12。区分目录框架、代码实现、软件测试和真机验证。
 
 ## Project1已有成果
 
@@ -11,15 +11,21 @@
 
 报告中的末端路径是反馈角回算的link6路径。未完成TCP外部标定、绝对精度认证、抓取成功率和硬实时验证，参见[收尾报告](../experiments/project1/2026-10-27_movej_repeat/project1_closeout/REPORT.md)。
 
+## Project2已有成果（2026-12-11 真机结项）
+
+- 离线摩擦辨识（`SDK effort - Pinocchio RNEA`）与六轴时间同步 Ruckig + Pinocchio RNEA 轨迹生成。
+- 纯上位机 MIT（`0.05 rad/s`）真机连续 3 次达标（`<= 0.003 rad`）；混合 MIT（`--drive-pd` 电机本地硬件 PD + RNEA，[config/project2_hybrid_mit.json](../config/project2_hybrid_mit.json)）真机 `0.50 rad/s` 连续 3 次达标（末端误差 `0.0001 ~ 0.0017 rad`）。
+- 全程 MIT 多点连续执行器（[mit_multi_waypoint.py](../tools/ros2/mit_multi_waypoint.py)）与常驻 MIT 守护节点（[mit_daemon_node.py](../tools/ros2/mit_daemon_node.py)）真机验证通过（`0.85 rad/s` 三点连续 8.38 s，点间与终点零切换抖动，异常自动切 MoveJ 锁死），详见[Project2 结项报告](../experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md)。
+
 ## 未完成范围
 
 | 范围 | 当前情况 | 下一步 |
 | --- | --- | --- |
-| C++动力学/RNEA/辨识 | 主要为TODO接口，apps/project2仍是IK示例；Python已提供离线数值实现 | 继续核对夹爪负载、力矩定义和独立真机数据，不能把Python通过等同C++已实现 |
+| 动力学/RNEA/CRBA & MIT控制 | **Project2 已真机结项**（含常驻混合MIT守护节点与47项离线测试） | 可选：底层驱动增加 100 ms 心跳看门狗 |
 | C++约束优化 | 预留源文件/接口，apps/project3为FK示例 | 明确约束与基线后实现 |
 | C++力感知/阻抗 | 预留模块，apps/project4为FK示例 | 先确认传感、执行与安全边界 |
 | MATLAB动力学/控制/优化 | 有数值原型与软件测试 | 不等于C++同名功能完成或可真机部署 |
-| Python分析/动力学 | Project1四阶段分析与收尾10图已迁移；Project2离线RNEA/CRBA等已有测试 | 后续新分析使用Python；MATLAB仅作基准，真机辨识与控制未验证 |
+| Python分析/动力学 | Project1分析保留；Project2仅保留Pinocchio交叉验证和通用算法，旧实验入口已清理 | Project2用MATLAB交互仿真；真机辨识与控制未验证 |
 | 视觉抓取 | 未纳入本轮验收 | 相机/TCP标定、任务容差与重复抓取 |
 
 预留应用默认不构建。不把空源文件可编译、CTest通过或模块名称存在解释为对应项目完成。

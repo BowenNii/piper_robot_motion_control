@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**', 'fix/**', 'exp/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  offline-tests:
+    name: Offline Python & MIT Safety Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python3 -m pip install --upgrade pip pytest
+
+      - name: Run Project 2 MIT offline integration tests
+        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py
