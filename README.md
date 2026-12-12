@@ -1,16 +1,23 @@
 # PiPER Robot Motion Control
 
-C++17算法实现、Python数据分析与PiPER真机实验。MATLAB保留作历史复现和交叉验证基准。
-当前完成Project1基础运动学与执行验证；Project2已有Python离线动力学基础，真机辨识与模型控制尚未完成。
+C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划与PiPER六轴真机MIT控制实验。
+当前已完成 **Project1（运动学与MoveJ执行验证）** 与 **Project2（动力学辨识、混合MIT高速轨迹跟踪与常驻全程MIT守护节点）**。
 
 ## 项目状态
 
 | 项目 | 内容 | 当前状态 |
 | --- | --- | --- |
-| Project1 | FK、Jacobian、数值IK、时间参数化、真机位置执行与反馈分析 | 已有四阶段实验和收尾报告；外部绝对精度、抓取、硬实时未验证 |
-| Project2 | 动力学建模、参数辨识与模型控制 | Python标称模型/离线函数已测试；C++主体及真机验证待开展 |
-| Project3 | 约束轨迹优化 | 预留接口/示例，尚未完成 |
-| Project4 | 力感知与笛卡尔阻抗 | 预留接口/示例，尚未完成 |
+| Project1 | FK、Jacobian、数值IK、时间参数化、真机位置执行与反馈分析 | **已完成**：四阶段实验和收尾报告归档 |
+| Project2 | 动力学建模（Pinocchio RNEA）、摩擦辨识、Ruckig时间同步与真机MIT控制 | **已完成**：纯力矩 `0.05 rad/s` 3次复现、混合MIT `0.50 rad/s` 3次复现、全程MIT多点 `0.85 rad/s` 连续无抖动验证，详见[结项报告](experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md) |
+| Project3 | 约束轨迹优化（TOPP-RA / 动力学约束） | 下一阶段：基于Project2常驻MIT底座实现 |
+| Project4 | 力感知与笛卡尔阻抗控制 | 预留接口/示例，待Project3完成后推进 |
+
+### Project2 真机核心成果
+
+![Project2 MIT Control Progression](experiments/project2/mit/six_axis_ruckig_clean01/project2_summary_comparison.png)
+
+- **常驻全程 MIT 守护节点**（[tools/ros2/mit_daemon_node.py](tools/ros2/mit_daemon_node.py)）：200 Hz 混合 MIT（电机本地 kHz 级硬件 `kp/kd` + 上位机 Ruckig `(q, dq)` + Pinocchio RNEA/摩擦前馈），后台线程异步在线规划，到位后原地 MIT 保持（零模式切换抖动），仅在安全护栏触发异常或退出时强制切 MoveJ 原地锁死。
+- **标准标定配置**：[config/project2_hybrid_mit.json](config/project2_hybrid_mit.json)（已真机验证 `0.15 ~ 0.85 rad/s` 多点泛化，末端精度 `0.0001 ~ 0.0020 rad`）。
 
 详见[实现状态与边界](docs/PROJECT_STATUS.md)。MATLAB数值原型通过测试，不代表同名C++模块或真机功能已经实现。
 
@@ -23,7 +30,7 @@ apps/          程序入口，组合算法、HAL和实验I/O
 tools/         ROS适配、日志缓冲、离线导出
 MATLAB/        独立验算、数值/符号算法、实验绘图与测试
 analysis/      Python正式分析、Project2离线原型、绘图与测试
-models/        URDF和网格资源
+models/        agx_arm、agx_gripper分类资源，assemblies组合模型及来源追溯说明
 experiments/   正式实验数据、结果、报告
 tests/         C++与Python测试，硬件测试不自动执行
 config/        显式读取的离线分析JSON，不是硬件运行配置
@@ -32,7 +39,7 @@ templates/     实验文档模板，MATLAB/template另放代码模板
 build/         本地生成目录，已忽略，不提交
 ```
 
-依赖方向：`apps → core / hal / experiment_io`，ROS适配位于`tools/ros2`。当前C++模型使用源于URDF的标称常量，编辑URDF不会自动同步C++；修改模型必须做跨语言复核。
+依赖方向：`apps → core / hal / experiment_io`，ROS适配位于`tools/ros2`。当前C++模型使用源于URDF的标称常量，编辑URDF不会自动同步C++；修改模型必须做跨语言复核。模型入口、夹爪与历史兼容说明见[models/README.md](models/README.md)。
 
 ## 环境
 
@@ -96,7 +103,7 @@ ROS适配限制见[工具索引](tools/ros2/README.md)。历史`--wide-preview`�
 
 ## Python分析与MATLAB基准
 
-Project1四阶段分析已迁移至[Python入口与阅读顺序](analysis/README.md)。Project2新增分析和数值原型使用Python；保留C++核心实现方向。
+Project1四阶段分析见[Python入口](analysis/README.md)。Project2当前阅读只需[精简索引](experiments/project2/README.md)，不用通读历史探索脚本。
 Python代码按数学、模型、运动学、动力学、辨识、控制、信号、验证、读写、绘图和实验组织分层，见[工程结构](analysis/ARCHITECTURE.md)。
 已有结果位于`experiments/project1/2026-10-27_movej_repeat/project1_closeout/python/`，不覆盖原MATLAB结果。
 
@@ -106,7 +113,7 @@ Python代码按数学、模型、运动学、动力学、辨识、控制、信�
 ```
 
 生成新分析使用`analysis/scripts/analyze_project1.py --output <不存在的新目录>`。
-Project2演示入口`analysis/scripts/project2_demo.py`只输出合成离线数据，不控制机器人。
+Project2旧合成演示与消融入口已删除；保留MIT测试、J5离线调参和Pinocchio交叉验证。原始实验记录不删。
 
 以下MATLAB入口用于历史复现/可选验算，不再是后续实验分析的前置条件：
 
