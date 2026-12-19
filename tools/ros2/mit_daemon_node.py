@@ -319,6 +319,7 @@ class MitDaemon:
 
                 self.io.spin(0.0)
                 sample = self.io.snapshot()
+                now = time.monotonic()
                 stamp = sample['joint_receive_s']
 
                 # 检查后台规划器是否提交了新任务

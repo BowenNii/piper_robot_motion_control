@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "kind": "mit_static_hold_v1",
+  "firmware_profile": "v189",
+  "period_s": 0.005,
+  "duration_s": 0.5,
+  "feedback_timeout_s": 0.03,
+  "status_timeout_s": 0.05,
+  "header_timeout_s": 0.05,
+  "mode_confirm_timeout_s": 0.1,
+  "stop_timeout_s": 2.0,
+  "start_tolerance_rad": 0.002,
+  "q_hold_rad": [
+    0.0,
+    0.03,
+    -0.03,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "kp": [
+    35.0,
+    50.0,
+    70.0,
+    22.0,
+    18.0,
+    22.0
+  ],
+  "kd": [
+    0.8,
+    0.8,
+    0.8,
+    0.5,
+    0.5,
+    0.5
+  ],
+  "ff_nm": [
+    -1.424764007892026e-17,
+    2.6352311901639998,
+    -4.818398045263542,
+    -0.008656083670882057,
+    -0.9262734523315469,
+    0.0006385583942095343
+  ],
+  "max_deviation_rad": [
+    0.08,
+    0.09,
+    0.08,
+    0.08,
+    0.1,
+    0.08
+  ],
+  "max_speed_rad_s": [
+    2.0,
+    2.0,
+    2.0,
+    3.5,
+    4.5,
+    3.5
+  ],
+  "ff_limit_nm": [
+    2.5,
+    8.5,
+    7.5,
+    1.0,
+    3.0,
+    1.0
+  ],
+  "estimated_total_limit_nm": [
+    3.5,
+    11.0,
+    9.5,
+    2.0,
+    4.5,
+    2.0
+  ],
+  "sdk_effort_abort_nm": [
+    8.0,
+    16.0,
+    11.0,
+    2.0,
+    3.5,
+    2.0
+  ],
+  "limits_reviewed": true,
+  "site_protection_confirmed": true
+}

@@ -40,3 +40,6 @@ __pycache__/
 *.pcapng
 raw_can.log
 experiments/project2/mit/**/trace.json
+experiments/project3/live_logs/*.json
+experiments/project3/live_logs/*.npy
+experiments/project3/offline_*/comparison_data.npz
