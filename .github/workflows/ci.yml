@@ -19,8 +19,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install pytest
-        run: python3 -m pip install --upgrade pip pytest
+      - name: Install pytest and scientific dependencies
+        run: python3 -m pip install --upgrade pip pytest numpy scipy
 
-      - name: Run Project 2 MIT offline integration tests
-        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py
+      - name: Run Project 2 & Project 3 offline integration tests
+        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py
