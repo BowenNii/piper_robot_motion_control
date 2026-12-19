@@ -19,8 +19,17 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install pytest
-        run: python3 -m pip install --upgrade pip pytest
+      - name: Install pytest and scientific dependencies
+        run: python3 -m pip install --upgrade pip pytest numpy scipy
 
-      - name: Run Project 2 MIT offline integration tests
-        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py
+      - name: Run Project 2 & Project 3 offline integration tests
+        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py
+
+      - name: Install Eigen3 and run C++17 TOPP-RA solver unit test
+        run: |
+          sudo apt-get update && sudo apt-get install -y libeigen3-dev
+          g++ -std=c++17 -O2 -Wall -Wextra -I core/include -I /usr/include/eigen3 \
+            core/src/optimization/trajectory_optimizer.cpp \
+            tests/unit/test_toppra_solver.cpp \
+            -o /tmp/test_toppra_solver
+          /tmp/test_toppra_solver

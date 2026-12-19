@@ -1,16 +1,24 @@
 # PiPER Robot Motion Control
 
-C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划与PiPER六轴真机MIT控制实验。
-当前已完成 **Project1（运动学与MoveJ执行验证）** 与 **Project2（动力学辨识、混合MIT高速轨迹跟踪与常驻全程MIT守护节点）**。
+C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划、SCvx+TOPP-RA约束优化与PiPER六轴真机MIT控制实验。
+当前已完成 **Project1（运动学与MoveJ执行验证）**、**Project2（动力学辨识、混合MIT高速轨迹跟踪与常驻全程MIT守护节点）** 与 **Project3（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA真机闭环）**。
 
 ## 项目状态
 
 | 项目 | 内容 | 当前状态 |
 | --- | --- | --- |
-| Project1 | FK、Jacobian、数值IK、时间参数化、真机位置执行与反馈分析 | **已完成**：四阶段实验和收尾报告归档 |
-| Project2 | 动力学建模（Pinocchio RNEA）、摩擦辨识、Ruckig时间同步与真机MIT控制 | **已完成**：纯力矩 `0.05 rad/s` 3次复现、混合MIT `0.50 rad/s` 3次复现、全程MIT多点 `0.85 rad/s` 连续无抖动验证，详见[结项报告](experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md) |
-| Project3 | 约束轨迹优化（TOPP-RA / 动力学约束） | 下一阶段：基于Project2常驻MIT底座实现 |
-| Project4 | 力感知与笛卡尔阻抗控制 | 预留接口/示例，待Project3完成后推进 |
+| Project1 | FK、Jacobian、数值IK、时间参数化、真机位置执行与反馈分析 | **已完成**：四阶段实验和收尾报告归档（`v1.0.0`） |
+| Project2 | 动力学建模（Pinocchio RNEA）、摩擦辨识、Ruckig时间同步与真机MIT控制 | **已完成**：混合MIT `0.50 rad/s` 3次复现、全程MIT多点 `0.85 rad/s` 零抖动（`v2.0.0`），详见[结项报告](experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md) |
+| Project3 | 约束轨迹优化（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA + C++17核心求解器） | **已完成**：真机三组消融（提速 `44.5%`、抗Bang-Bang降J1 RMS误差 `39%`）与实景水瓶绕障验证（`2.57 s`，精度 `<= 0.0018 rad`），C++17核心 `0.15 ms` 求解，详见[结项报告](experiments/project3/PROJECT3_FINAL_REPORT_2026-12-19.md) |
+| Project4 | 无传感器外力观测（广义动量观测器）、碰撞保护与柔顺阻抗/导纳控制 | 下一阶段：基于Project2/3常驻MIT底座实现 |
+
+### Project3 真机核心成果
+
+![Project3 Real-Hardware Summary](experiments/project3/project3_real_hardware_summary.png)
+
+- **双层解耦优化框架**：Layer 1 [scvx_avoidance.py](tools/project3/scvx_avoidance.py)（Pinocchio 多连杆雅可比逐次凸化避障）+ Layer 2 [toppra_solver.py](tools/project3/toppra_solver.py)（精确区间配点 Fourier-Motzkin 摩擦感知动力学 TOPP-RA 与抗 Bang-Bang 平滑正则）。
+- **C++17 / Eigen3 核心求解器落地**：[trajectory_optimizer.cpp](core/src/optimization/trajectory_optimizer.cpp)（101 节点 6 轴动力学求解 `152 μs`，接入 GitHub Actions CI）。
+- **常驻 MIT 无缝执行**：[mit_daemon_node.py](tools/ros2/mit_daemon_node.py) 新增 `/mit/trajectory_file` 预优化轨迹播放与异步日志记录，实机验证力矩红线削平与桌面障碍物连续丝滑绕行。
 
 ### Project2 真机核心成果
 
