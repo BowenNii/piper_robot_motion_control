@@ -1,7 +1,7 @@
 # PiPER Robot Motion Control
 
-C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划、SCvx+TOPP-RA约束优化与PiPER六轴真机MIT控制实验。
-当前已完成 **Project1（运动学与MoveJ执行验证）**、**Project2（动力学辨识、混合MIT高速轨迹跟踪与常驻全程MIT守护节点）** 与 **Project3（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA真机闭环）**。
+C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划、SCvx+TOPP-RA约束优化、无传感器GMO力控与PiPER六轴真机MIT控制全栈框架。
+当前已全部真机结项：**Project1（运动学/IK）**、**Project2（动力学/摩擦辨识与常驻混合MIT）**、**Project3（SCvx避障 + 动力学TOPP-RA）** 与 **Project4（无传感器外力观测、碰撞保护、拖动示教与柔顺导纳控制）**。
 
 ## 项目状态
 
@@ -9,8 +9,15 @@ C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划�
 | --- | --- | --- |
 | Project1 | FK、Jacobian、数值IK、时间参数化、真机位置执行与反馈分析 | **已完成**：四阶段实验和收尾报告归档（`v1.0.0`） |
 | Project2 | 动力学建模（Pinocchio RNEA）、摩擦辨识、Ruckig时间同步与真机MIT控制 | **已完成**：混合MIT `0.50 rad/s` 3次复现、全程MIT多点 `0.85 rad/s` 零抖动（`v2.0.0`），详见[结项报告](experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md) |
-| Project3 | 约束轨迹优化（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA + C++17核心求解器） | **已完成**：真机三组消融（提速 `44.5%`、抗Bang-Bang降J1 RMS误差 `39%`）与实景水瓶绕障验证（`2.57 s`，精度 `<= 0.0018 rad`），C++17核心 `0.15 ms` 求解，详见[结项报告](experiments/project3/PROJECT3_FINAL_REPORT_2026-12-19.md) |
-| Project4 | 无传感器外力观测（广义动量观测器）、碰撞保护与柔顺阻抗/导纳控制 | 下一阶段：基于Project2/3常驻MIT底座实现 |
+| Project3 | 约束轨迹优化（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA + C++17核心求解器） | **已完成**：真机三组消融（提速 `44.5%`、抗Bang-Bang降J1 RMS误差 `39%`）与三水瓶穿桩搬牛奶验证，C++17核心 `0.15 ms` 求解（`v3.0.0`），详见[结项报告](experiments/project3/PROJECT3_FINAL_REPORT_2026-12-19.md) |
+| Project4 | 无传感器外力观测（GMO）、碰撞保护、零力拖动示教与柔顺导纳控制 | **已完成**：GMO盲测称出 `279.7 g` 牛奶、碰撞保护（`29.9 s` 零误报、`7.9 N` 轻碰即停）、零力拖动（`0.5 N` 悬停 + `23.7 s` 回放）与软/硬导纳回弹，C++17零堆分配核心 `46 ns/tick`（`v4.0.0`），详见[结项报告](experiments/project4/PROJECT4_FINAL_REPORT_2026-12-20.md) |
+
+### Project4 真机核心成果
+
+![Project4 Real-Hardware Summary](experiments/project4/project4_real_hardware_summary.png)
+
+- **200 Hz 进程内 Pinocchio 多模式力控守护节点**（[mit_force_daemon.py](tools/project4/mit_force_daemon.py)）：单拍动力学与 GMO 计算仅 `9.1 μs`，一套节点在线无抖动切换 `hold` / `collision_demo` / `drag`（含虚拟关节软限位墙） / `playback` / `admittance:soft|stiff`。
+- **C++17 / Eigen3 零堆分配核心落地**：[joint_impedance.cpp](core/src/control/joint_impedance.cpp)（GMO + 导纳控制器，单拍 `46 ns`，接入 GitHub Actions CI）。
 
 ### Project3 真机核心成果
 
