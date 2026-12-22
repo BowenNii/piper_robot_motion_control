@@ -12,6 +12,28 @@ C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划�
 | Project3 | 约束轨迹优化（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA + C++17核心求解器） | **已完成**：真机三组消融（提速 `44.5%`、抗Bang-Bang降J1 RMS误差 `39%`）与三水瓶穿桩搬牛奶验证，C++17核心 `0.15 ms` 求解（`v3.0.0`），详见[结项报告](experiments/project3/PROJECT3_FINAL_REPORT_2026-12-19.md) |
 | Project4 | 无传感器外力观测（GMO）、碰撞保护、零力拖动示教与柔顺导纳控制 | **已完成**：GMO盲测称出 `279.7 g` 牛奶、碰撞保护（`29.9 s` 零误报、`7.9 N` 轻碰即停）、零力拖动（`0.5 N` 悬停 + `23.7 s` 回放）与软/硬导纳回弹，C++17零堆分配核心 `46 ns/tick`（`v4.0.0`），详见[结项报告](experiments/project4/PROJECT4_FINAL_REPORT_2026-12-20.md) |
 | 专题 1（SysID） | 脱离MoveJ、不拆机从零黑盒动力学与摩擦联合辨识（傅里叶激励 + IDIM-WLS） | **已完成**：零先验质量辨识 36 基惯性+12 摩擦参数，独立验证集力矩 RMSE 较官方 URDF 降 **`65.28%`**（`0.334 → 0.116 Nm`），真机闭环跟踪误差再降 **`19.4%`**（`v4.1.0`），详见[专题报告](experiments/sysid/SYSID_FINAL_REPORT_2026-12-22.md) |
+| 专题 2（C++17 RT） | 原生 C++17 + ROS 2 `rclcpp` 200 Hz 实时 MIT 控制器与抖动对比评测 | **已完成**：独立 ROS 线程 + `clock_nanosleep(TIMER_ABSTIME)` 零堆分配热环，实测平均周期 **`4999.99 μs`**，P99 抖动较 Python `rclpy` 降 **`89.33%`**（`580 → 61.9 μs`），热环计算仅 **`34.2 μs`**（`v4.2.0`），详见[实时报告](experiments/rt_cpp/RT_CPP_REPORT_2026-12-22.md) |
+| Project5 | 无传感器笛卡尔空间混合力位控制（Z 轴恒力贴面擦拭 + 3D 碰壁自动爬阶梯 + C++17 DLS-CLIK） | **已完成**：纯电流 GMO + 一阶纯阻尼导纳在硬桌面实现 **`4.86 N`**（目标 `5.0 N`、`1.07 N` RMSE）恒力擦拭与 **`1.67 mm`** XY 精度，侧碰直角书本自动爬升 **`17.3 mm`** 翻上书皮并往复随形，C++17 DLS-CLIK 仅 **`222 ns/tick`**（`v5.0.0`），详见[结项报告](experiments/project5/PROJECT5_FINAL_REPORT_2026-12-22.md) |
+
+### Project5 真机核心成果：无传感器笛卡尔混合力位控制与 3D 自动爬书本（`v5.0.0`）
+
+![Project5 3D Step-Climbing Wipe](experiments/project5/project5_hybrid_wipe_summary.png)
+
+- **工业级任务空间力/位解耦**（[mit_hybrid_wipe_daemon.py](tools/project5/mit_hybrid_wipe_daemon.py) / [hybrid_force_position.cpp](core/src/control/hybrid_force_position.cpp)）：XY 平面与 3D 姿态由 6-DOF 阻尼最小二乘 CLIK（C++17 仅 `222 ns/tick`）闭环跟踪；Z 轴采用对硬桌面无条件稳定的一阶纯阻尼导纳恒力控制（实测均值 `4.86 N`、`1.07 N` RMSE）。
+- **3D 切向碰壁自动爬阶梯**：实时监测水平切向力 $F_{xy}$，侧碰 90° 书本直角边缘时自动降速 XY 并主动抬升 Z 轴 `17.3 mm` 翻上书皮继续恒力擦拭，滑下后自动贴回桌面、回程再次自动爬升！
+
+### 专题 2：C++17 `rclcpp` 200 Hz 实时 MIT 节点真机抖动对比（`v4.2.0`）
+
+![Python vs C++17 200 Hz Real-Hardware Jitter](experiments/rt_cpp/python_vs_cpp_jitter_comparison.png)
+
+- **原生 C++17 实时节点**（[rt_mit_controller.cpp](apps/rt_mit_node/src/rt_mit_controller.cpp)）：独立 `SingleThreadedExecutor` 通信线程 + `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` 200 Hz 控制线程，热环零堆内存分配、零磁盘 I/O，直接链接 `core/` 控制库（`-O3 -Wall -Wextra` 零警告）。
+- **同轨迹真机实测对比**（[compare_python_vs_cpp_jitter.py](tools/rt_benchmark/compare_python_vs_cpp_jitter.py)）：平均抖动 `108.6 → 8.2 μs`（收窄 **13.2 倍**），P99 抖动 `580.0 → 61.9 μs`（**-89.3%**），最坏最大抖动 `870.0 → 115.0 μs`（**-86.8%**）。
+
+### 专题 1：脱离 MoveJ 的从零黑盒动力学与摩擦辨识（`v4.1.0`）
+
+![Black-Box SysID Closed-Loop Tracking](experiments/sysid/sysid_closed_loop_comparison.png)
+
+- **全程零先验闭环验证**（[exciting_trajectory.py](tools/sysid/exciting_trajectory.py) / [mit_blind_collector.py](tools/sysid/mit_blind_collector.py) / [identify_dynamics.py](tools/sysid/identify_dynamics.py)）：仅利用 URDF 运动学尺寸构造最小惯性参数回归矩阵（`κ = 24.29`），在真机盲采数据上通过零相位滤波 + IDIM-WLS 辨识 48 维基参数，独立验证集 RMSE 降 **65.3%**，真机闭环 RMS 跟踪误差降至 **`6.03 mrad`**（较零前馈降 **54.0%**，较官方标称 URDF 再降 **19.4%**）。
 
 ### Project4 真机核心成果
 

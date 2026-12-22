@@ -1,0 +1,9 @@
+{
+  "wipe_mode": "line",
+  "f_des_n": 5.0,
+  "wipe_frames": 3928,
+  "wipe_mean_force_n": 2.119,
+  "wipe_force_rmse_n": 3.663,
+  "wipe_xy_rms_err_mm": 1.67,
+  "wipe_z_contour_adaptation_mm": 17.3
+}
