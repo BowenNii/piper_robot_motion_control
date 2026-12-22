@@ -1,0 +1,32 @@
+{
+  "python_200hz": {
+    "samples": 2209,
+    "mean_period_us": 4972.58,
+    "mean_abs_jitter_us": 108.59,
+    "p95_jitter_us": 370.0,
+    "p99_jitter_us": 580.0,
+    "max_jitter_us": 870.0
+  },
+  "cpp17_rclcpp_200hz": {
+    "samples": 2519,
+    "mean_period_us": 4999.99,
+    "mean_abs_jitter_us": 8.21,
+    "p95_jitter_us": 26.82,
+    "p99_jitter_us": 61.89,
+    "max_jitter_us": 114.95
+  },
+  "cpp17_compute_us": {
+    "mean": 34.17,
+    "p99": 58.36,
+    "max": 83.18
+  },
+  "cpp17_tracking_rms_mrad": [
+    5.31,
+    4.97,
+    9.41,
+    10.35,
+    43.78,
+    7.92
+  ],
+  "p99_jitter_reduction_pct": 89.33
+}
