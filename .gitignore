@@ -44,3 +44,4 @@ experiments/project3/live_logs/*.json
 experiments/project3/live_logs/*.npy
 experiments/project3/offline_*/comparison_data.npz
 experiments/project4/live_logs/*.json
+experiments/sysid/live_*.json
