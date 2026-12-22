@@ -1,0 +1,33 @@
+{
+  "zero_ff_rms_mrad": [
+    3.98,
+    4.06,
+    9.18,
+    9.21,
+    44.19,
+    7.99
+  ],
+  "urdf_ff_rms_mrad": [
+    4.21,
+    3.4,
+    7.98,
+    10.5,
+    10.61,
+    8.17
+  ],
+  "sysid_ff_rms_mrad": [
+    4.31,
+    3.12,
+    7.49,
+    5.69,
+    10.37,
+    5.21
+  ],
+  "mean_rms_mrad": {
+    "zero_ff": 13.1,
+    "urdf_ff": 7.48,
+    "sysid_ff": 6.03
+  },
+  "drop_vs_zero_pct": 53.97,
+  "drop_vs_urdf_pct": 19.36
+}

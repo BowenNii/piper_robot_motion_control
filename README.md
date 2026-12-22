@@ -11,6 +11,7 @@ C++17算法实现、Python数据分析、Pinocchio/Ruckig动力学轨迹规划�
 | Project2 | 动力学建模（Pinocchio RNEA）、摩擦辨识、Ruckig时间同步与真机MIT控制 | **已完成**：混合MIT `0.50 rad/s` 3次复现、全程MIT多点 `0.85 rad/s` 零抖动（`v2.0.0`），详见[结项报告](experiments/project2/PROJECT2_FINAL_REPORT_2026-12-11.md) |
 | Project3 | 约束轨迹优化（SCvx多连杆避障 + 摩擦感知动力学TOPP-RA + C++17核心求解器） | **已完成**：真机三组消融（提速 `44.5%`、抗Bang-Bang降J1 RMS误差 `39%`）与三水瓶穿桩搬牛奶验证，C++17核心 `0.15 ms` 求解（`v3.0.0`），详见[结项报告](experiments/project3/PROJECT3_FINAL_REPORT_2026-12-19.md) |
 | Project4 | 无传感器外力观测（GMO）、碰撞保护、零力拖动示教与柔顺导纳控制 | **已完成**：GMO盲测称出 `279.7 g` 牛奶、碰撞保护（`29.9 s` 零误报、`7.9 N` 轻碰即停）、零力拖动（`0.5 N` 悬停 + `23.7 s` 回放）与软/硬导纳回弹，C++17零堆分配核心 `46 ns/tick`（`v4.0.0`），详见[结项报告](experiments/project4/PROJECT4_FINAL_REPORT_2026-12-20.md) |
+| 专题 1（SysID） | 脱离MoveJ、不拆机从零黑盒动力学与摩擦联合辨识（傅里叶激励 + IDIM-WLS） | **已完成**：零先验质量辨识 36 基惯性+12 摩擦参数，独立验证集力矩 RMSE 较官方 URDF 降 **`65.28%`**（`0.334 → 0.116 Nm`），真机闭环跟踪误差再降 **`19.4%`**（`v4.1.0`），详见[专题报告](experiments/sysid/SYSID_FINAL_REPORT_2026-12-22.md) |
 
 ### Project4 真机核心成果
 

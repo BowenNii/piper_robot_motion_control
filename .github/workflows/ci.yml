@@ -22,8 +22,8 @@ jobs:
       - name: Install pytest and scientific dependencies
         run: python3 -m pip install --upgrade pip pytest numpy scipy
 
-      - name: Run Project 2, 3 & 4 offline integration tests
-        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py tests/integration/test_project4_force.py
+      - name: Run Project 2, 3, 4 & SysID offline integration tests
+        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py tests/integration/test_project4_force.py tests/integration/test_sysid_regressor.py
 
       - name: Install Eigen3 and run C++17 TOPP-RA & GMO/Admittance unit tests
         run: |
