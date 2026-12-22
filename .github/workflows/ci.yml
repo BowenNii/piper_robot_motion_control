@@ -22,8 +22,8 @@ jobs:
       - name: Install pytest and scientific dependencies
         run: python3 -m pip install --upgrade pip pytest numpy scipy
 
-      - name: Run Project 2, 3, 4 & SysID offline integration tests
-        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py tests/integration/test_project4_force.py tests/integration/test_sysid_regressor.py
+      - name: Run Project 2, 3, 4, 5 & SysID offline integration tests
+        run: python3 -m pytest -q tests/integration/test_mit_hold_probe.py tests/integration/test_project3_toppra.py tests/integration/test_project4_force.py tests/integration/test_sysid_regressor.py tests/integration/test_project5_hybrid_force.py
 
       - name: Install Eigen3 and run C++17 TOPP-RA & GMO/Admittance unit tests
         run: |
@@ -38,3 +38,8 @@ jobs:
             tests/unit/test_project4_force_control.cpp \
             -o /tmp/test_project4_force_control
           /tmp/test_project4_force_control
+          g++ -std=c++17 -O2 -Wall -Wextra -I core/include -I /usr/include/eigen3 \
+            core/src/control/hybrid_force_position.cpp \
+            tests/unit/test_project5_hybrid_force.cpp \
+            -o /tmp/test_project5_hybrid_force
+          /tmp/test_project5_hybrid_force
