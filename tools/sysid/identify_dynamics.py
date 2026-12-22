@@ -15,9 +15,6 @@ from pathlib import Path
 import sys
 from typing import Dict, Tuple
 
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import butter, filtfilt
 
@@ -178,7 +175,11 @@ def main() -> int:
     args.model_out.parent.mkdir(parents=True, exist_ok=True)
     args.model_out.write_text(json.dumps(model_dict, indent=2) + '\n')
 
-    # 4. 生成 6 轴独立验证对比图
+    # 4. 生成 6 轴独立验证对比图（延迟导入 matplotlib，避免无 GUI/headless CI 报错）
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+
     t_plot = np.arange(len(tau_meas_val)) * (0.005 * args.stride)
     fig, axes = plt.subplots(3, 2, figsize=(14, 10), dpi=145, sharex=True)
     axes_flat = axes.ravel()
