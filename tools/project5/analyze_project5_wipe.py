@@ -70,18 +70,22 @@ def main() -> int:
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8.5)
 
-    # Panel 2: Z Force Regulation
+    # Panel 2: Z Force Regulation (+ F_xy step-climb detection if present)
     ax = axes[1]
-    ax.plot(t, f_z, color='#d62728', lw=1.6, label='Measured Normal Force F_z (GMO)')
-    ax.plot(t, f_des, 'k--', lw=1.3, label=f"Target Force ({d.get('f_des_n', 5.0):.1f} N)")
+    ax.plot(t, f_z, color='#d62728', lw=1.5, label='Normal Force F_z (GMO)')
+    if 'f_xy_n' in frames[0]:
+        f_xy = np.array([f.get('f_xy_n', 0.0) for f in frames], dtype=float)
+        ax.plot(t, f_xy, color='#ff7f0e', lw=1.2, alpha=0.85, label='Tangential Force F_xy (Step Trigger)')
+        ax.axhline(3.2, color='#ff7f0e', ls=':', lw=1.1, alpha=0.8, label='Climb Threshold (3.2 N)')
+    ax.plot(t, f_des, 'k--', lw=1.3, label=f"Target F_z ({d.get('f_des_n', 5.0):.1f} N)")
     if np.any(wipe_mask):
         t_w = t[wipe_mask]
         ax.axvspan(t_w[0], t_w[-1], color='#2ca02c', alpha=0.10, label='WIPE Phase')
-    ax.set_title(f"Z Force Subspace (RMSE={metrics.get('wipe_force_rmse_n', 0):.2f} N)")
+    ax.set_title(f"3D Force Subspace (Z Climb={metrics.get('wipe_z_contour_adaptation_mm', 0):.1f} mm)")
     ax.set_xlabel('Time [s]')
-    ax.set_ylabel('Normal Contact Force F_z [N]')
+    ax.set_ylabel('Contact Force [N]')
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.0)
+    ax.legend(fontsize=7.2, loc='upper right')
 
     # Panel 3: Z Contour Following
     ax = axes[2]
